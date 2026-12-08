@@ -1,6 +1,57 @@
 from app.core.google_auth import get_calendar_service
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
+from googleapiclient.errors import HttpError
+
+
+def _list_event_page(start: datetime, end: datetime, limit: int) -> dict:
+    return get_calendar_service().events().list(
+        calendarId="primary",
+        timeMin=start.isoformat(),
+        timeMax=end.isoformat(),
+        maxResults=limit,
+        singleEvents=True,
+        orderBy="startTime",
+    ).execute()
+
+
+def calendar_summary(*, today: bool) -> str:
+    """Resumen de lectura para la agenda de hoy o de los próximos siete días."""
+    zone = ZoneInfo("America/Mexico_City")
+    now = datetime.now(zone)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0) if today else now
+    end = start + timedelta(days=1 if today else 7)
+    period = "hoy" if today else "en los próximos siete días"
+    try:
+        page = _list_event_page(start, end, 10)
+        events = page.get("items", [])
+        if not events:
+            return f"No hay eventos {period} en tu calendario."
+        lines = [f"Eventos {period}:"]
+        for event in events:
+            when = event["start"]
+            if "dateTime" in when:
+                local = datetime.fromisoformat(when["dateTime"]).astimezone(zone)
+                label = local.strftime("%d/%m %H:%M")
+            else:
+                label = f"{when['date']} (todo el día)"
+            lines.append(f"- {label} · {event.get('summary') or 'Sin título'}")
+        if page.get("nextPageToken"):
+            lines.append("Se muestran los primeros 10 eventos.")
+        return "\n".join(lines)
+    except HttpError as exc:
+        if exc.resp.status == 403 and any(
+            isinstance(detail, dict) and detail.get("reason") in {"accessNotConfigured", "SERVICE_DISABLED"}
+            for detail in exc.error_details
+        ):
+            return (
+                "Habilita Google Calendar API en el proyecto de credentials.json y vuelve a intentarlo. "
+                "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
+            )
+        return f"No pude consultar Google Calendar (HTTP {exc.resp.status}): {exc.reason}"
+    except Exception as exc:
+        return f"No pude consultar Google Calendar: {exc}"
 
 
 def google_list_events(max_results: int = 10, days_ahead: int = 7) -> str:
@@ -14,22 +65,8 @@ def google_list_events(max_results: int = 10, days_ahead: int = 7) -> str:
         Lista de eventos con ID, título, fecha y descripción, o descripción del error.
     """
     try:
-        service = get_calendar_service()
-        now = datetime.utcnow().isoformat() + "Z"
-        until = (datetime.utcnow() + timedelta(days=days_ahead)).isoformat() + "Z"
-
-        events_result = (
-            service.events()
-            .list(
-                calendarId="primary",
-                timeMin=now,
-                timeMax=until,
-                maxResults=max_results,
-                singleEvents=True,
-                orderBy="startTime",
-            )
-            .execute()
-        )
+        now = datetime.now(UTC)
+        events_result = _list_event_page(now, now + timedelta(days=days_ahead), max_results)
 
         events = events_result.get("items", [])
         if not events:

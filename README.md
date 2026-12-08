@@ -42,7 +42,7 @@ jarvis-agent/
 |-----------|---------|-------------------|
 | **OpenAI** | `gpt-4o-mini` (default), cualquier modelo de OpenAI | Sí (`OPENAI_API_KEY`) |
 | **Gemini** | `gemini-2.5-flash` (default), cualquier modelo de Gemini | Sí (`GOOGLE_API_KEY`) |
-| **Ollama** | `llama3.1` (default), cualquier modelo local | No (corre local) |
+| **Ollama** | `llama3.1:8b` (recomendado), `llama3.1` (etiqueta predeterminada) | No (corre local) |
 
 El proveedor se selecciona con la variable de entorno `LLM_PROVIDER`.
 
@@ -50,7 +50,7 @@ El proveedor se selecciona con la variable de entorno `LLM_PROVIDER`.
 
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/) (gestor de paquetes)
-- Proyecto en Google Cloud con **Gmail API** y **Google Calendar API** habilitadas
+- Proyecto en Google Cloud con **Gmail API**, **Google Calendar API** y **Google Tasks API** habilitadas para las herramientas de Google
 - Credenciales OAuth2 tipo **Desktop app**
 - **Según el proveedor de LLM elegido:**
   - **OpenAI:** una API key de [OpenAI](https://platform.openai.com/)
@@ -67,15 +67,16 @@ cd jarvis-agent
 uv sync
 ```
 
-### 2. Configurar Google Cloud
+### 2. Obtener credentials.json de Google Cloud
 
-1. Ve a [Google Cloud Console](https://console.cloud.google.com/)
-2. Crea un proyecto (o usa uno existente)
-3. Habilita **Gmail API** y **Google Calendar API**
-4. Ve a **APIs & Services → Credentials**
-5. Crea un **OAuth 2.0 Client ID** tipo **Desktop app**
-6. Descarga el archivo JSON y guárdalo como `credentials.json` en la raíz del proyecto
-7. Ve a **OAuth consent screen** → **Test users** y agrega tu email
+`credentials.json` identifica a Jarvis ante Google. Descarga este archivo una vez para tu instalación local.
+
+1. Para usar Jarvis con tu propia cuenta, inicia sesión con esa cuenta y selecciona o crea un proyecto de uso personal. Solo la cuenta que lo crea podrá autorizar a Jarvis. [Configurar un proyecto personal en Google Cloud](https://console.cloud.google.com/auth/overview/personal)
+2. Elige **Aplicación de escritorio (Desktop app)** y completa la creación del cliente OAuth. Si ya tienes un proyecto con audiencia **Externa** en estado **Prueba**, agrega tu cuenta en **Audiencia → Usuarios de prueba** y crea el cliente de escritorio desde **Clientes**. [Audiencia](https://console.cloud.google.com/auth/audience) · [Clientes OAuth](https://console.cloud.google.com/auth/clients)
+3. En el diálogo de creación del cliente, pulsa **Descargar JSON** antes de cerrarlo. Renombra el archivo a `credentials.json` y colócalo en la raíz de `jarvis-agent`, junto a `pyproject.toml`. [Guía de Google Auth Platform](https://support.google.com/cloud/answer/15544987?hl=es)
+4. Abre cada API, comprueba que esté seleccionado el mismo proyecto y pulsa **Habilitar**. [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) · [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) · [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com)
+
+Jarvis solicita permisos para enviar correos, gestionar calendarios y gestionar tareas. Para usar Drive y Docs también tendrás que habilitar sus APIs, añadir los permisos correspondientes en `GMAIL_SCOPES` y volver a autorizar la cuenta. [Configuración de permisos](app/core/config.py)
 
 ### 3. Variables de entorno
 
@@ -107,22 +108,29 @@ GOOGLE_TOKEN_PATH=token.json
 
 #### Opción C: Ollama (modelos locales)
 
-> Requiere tener [Ollama](https://ollama.com/) instalado y corriendo (`ollama serve`).
+En macOS con Homebrew, instala Ollama e inicia el servidor local.
+
+```bash
+brew install ollama
+brew services start ollama
+```
+
+Con el servidor en marcha, descarga **Llama 3.1 de 8B**, el modelo recomendado para las llamadas a herramientas de Jarvis.
+
+```bash
+ollama pull llama3.1:8b
+```
+
+Selecciona el modelo en el archivo `.env` de la raíz del proyecto.
 
 ```env
 LLM_PROVIDER=ollama
-OLLAMA_MODEL=llama3.1              # opcional, default: llama3.1
+OLLAMA_MODEL=llama3.1:8b
 OLLAMA_BASE_URL=http://localhost:11434  # opcional, default: http://localhost:11434
 
 GMAIL_SENDER_EMAIL=tu-email@gmail.com
 GOOGLE_CREDENTIALS_PATH=credentials.json
 GOOGLE_TOKEN_PATH=token.json
-```
-
-Para descargar un modelo en Ollama:
-
-```bash
-ollama pull llama3.1
 ```
 
 #### Variables compartidas (opcionales)
@@ -132,9 +140,9 @@ TEMPERATURE=0.7    # default: 0.7
 MAX_TOKENS=4096    # default: 4096
 ```
 
-### 4. Ejecutar
+### 4. Ejecutar Jarvis y autorizar Google al primer uso
 
-Levanta el servidor:
+Desde la raíz del proyecto, inicia el servidor.
 
 ```bash
 uv run uvicorn app.main:app --reload
@@ -146,7 +154,21 @@ En otra terminal, corre el cliente CLI:
 uv run python chat_cli.py
 ```
 
-La primera vez que uses una tool de Google, se abrirá el navegador para autorizar los permisos. El token se guarda en `token.json` y se reutiliza automáticamente.
+En el chat, pregunta «¿Qué eventos tengo hoy en Google Calendar?». La primera vez que Jarvis consulte Google con tus credenciales, se abrirá el navegador. Elige tu cuenta y autoriza el acceso. Jarvis guardará la autorización en `GOOGLE_TOKEN_PATH` (por defecto, `token.json`) y la reutilizará en las siguientes sesiones. Puedes comprobar los archivos con `ls -l credentials.json token.json`.
+
+Si prefieres autorizar Google antes de arrancar Jarvis, puedes ejecutar este comando opcional desde la raíz.
+
+```bash
+uv run python -c "from app.core.google_auth import get_calendar_service; get_calendar_service()"
+```
+
+#### Error `403 access_denied` al autorizar Google
+
+Si Google muestra **Access blocked** e indica que la aplicación solo admite usuarios de prueba, la cuenta seleccionada necesita acceso al proyecto OAuth de Jarvis.
+
+1. Abre **Audiencia** en Google Cloud y selecciona el proyecto cuyo ID coincide con el campo `project_id` de tu `credentials.json`. [Abrir Audiencia](https://console.cloud.google.com/auth/audience)
+2. En **Usuarios de prueba → Agregar usuarios**, escribe el correo de la cuenta que usarás en Jarvis y pulsa **Guardar**. Si otra persona administra el proyecto, pídele que agregue esa cuenta. [Guía de Google sobre usuarios de prueba](https://support.google.com/cloud/answer/15549945?hl=es)
+3. Repite la consulta de Calendar en Jarvis. En el navegador, elige la cuenta que acabas de agregar y acepta los permisos. Puedes usar el mismo `credentials.json`. Jarvis generará `token.json` al completar la autorización.
 
 ## API
 
