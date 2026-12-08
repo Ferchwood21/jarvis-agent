@@ -140,6 +140,8 @@ TEMPERATURE=0.7    # default: 0.7
 MAX_TOKENS=4096    # default: 4096
 ```
 
+Con `OPENAI_MODEL=gpt-6-luna`, Jarvis omite `temperature` en la petición para que OpenAI use el único valor admitido por ese modelo (1). Los demás modelos reciben el valor configurado en `TEMPERATURE`.
+
 ### 4. Ejecutar Jarvis y autorizar Google al primer uso
 
 Desde la raíz del proyecto, inicia el servidor.

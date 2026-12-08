@@ -7,9 +7,12 @@ def get_llm(*, temperature: float | None = None):
     if temperature is None:
         temperature = settings.TEMPERATURE
     if settings.LLM_PROVIDER == "openai":
+        is_luna = settings.OPENAI_MODEL == "gpt-6-luna"
         return ChatOpenAI(
             model=settings.OPENAI_MODEL,
-            temperature=temperature,
+            # Luna supports reasoning with tools on Responses and uses its default temperature.
+            temperature=None if is_luna else temperature,
+            use_responses_api=True if is_luna else None,
             max_tokens=settings.MAX_TOKENS,
             api_key=settings.OPENAI_API_KEY,
         )

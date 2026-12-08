@@ -1,5 +1,8 @@
 """Nodo Calendar — agente especializado en Google Calendar."""
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from langchain_core.messages import SystemMessage
 from langchain_core.tools import tool
 from langgraph.graph import MessagesState
@@ -99,22 +102,27 @@ def find_free_slots(
 
 _CALENDAR_TOOLS = [list_events, create_event, update_event, delete_event, find_free_slots]
 
-_SYSTEM = SystemMessage(
-    content=(
-        "Eres un agente especializado en Google Calendar. Gestiona los eventos "
-        "del calendario del usuario usando las herramientas disponibles.\n\n"
-        "- list_events: Listar próximos eventos.\n"
-        "- create_event: Crear un evento nuevo (con invitados o Meet opcional).\n"
-        "- update_event: Actualizar título, fecha o descripción de un evento.\n"
-        "- delete_event: Eliminar un evento por ID.\n"
-        "- find_free_slots: Encontrar huecos libres en un día dado.\n\n"
-        "Responde siempre en el idioma del usuario. Sé conciso y directo."
-    )
+_SYSTEM = (
+    "Eres un agente especializado en Google Calendar. Gestiona los eventos "
+    "del calendario del usuario usando las herramientas disponibles.\n\n"
+    "- list_events: Listar próximos eventos.\n"
+    "- create_event: Crear un evento nuevo (con invitados o Meet opcional).\n"
+    "- update_event: Actualizar título, fecha o descripción de un evento.\n"
+    "- delete_event: Eliminar un evento por ID.\n"
+    "- find_free_slots: Encontrar huecos libres en un día dado.\n\n"
+    "Usa create_event cuando el usuario pida agendar y dé el título, el inicio y el fin. "
+    "Los invitados y Meet son opcionales. Si falta un dato necesario, pídelo. "
+    "Confirma el evento solo al recibir el resultado de la herramienta. Si hay un error, "
+    "comunícalo. Usa el historial para aclaraciones sin repetir acciones ya completadas. "
+    "Responde siempre en el idioma del usuario. Sé conciso y directo."
 )
 
 
 def _build_prompt(state: dict) -> list:
-    return [_SYSTEM] + state.get("messages", [])
+    zone = ZoneInfo("America/Mexico_City")
+    today = datetime.now(zone).date()
+    system = SystemMessage(content=f"{_SYSTEM}\nFecha local en {zone.key}: {today.isoformat()}.")
+    return [system] + state.get("messages", [])
 
 
 _agent = create_react_agent(model=get_llm(), tools=_CALENDAR_TOOLS, prompt=_build_prompt)

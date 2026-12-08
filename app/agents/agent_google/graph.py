@@ -5,7 +5,7 @@ from typing import Literal
 from langchain_core.messages import SystemMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.types import Command
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents.select_llm import get_llm
 from app.agents.agent_google.nodes.calendar_node import calendar_node
@@ -18,47 +18,50 @@ from app.agents.agent_google.nodes.tasks_node import tasks_node
 
 _GOOGLE_MEMBERS = ["gmail_node", "calendar_node", "tasks_node", "drive_node", "docs_node"]
 
-_ROUTING_SYSTEM = SystemMessage(
-    content=(
-        "Eres el supervisor del ecosistema Google. Analiza el contexto de la conversación "
-        "y decide qué agente especializado debe actuar a continuación.\n\n"
-        "Agentes disponibles:\n"
-        "- gmail_node: Correos (enviar, leer, listar, responder, archivar).\n"
-        "- calendar_node: Calendario (crear, listar, actualizar, eliminar eventos, buscar huecos).\n"
-        "- tasks_node: Tareas (crear, listar, completar, actualizar, eliminar).\n"
-        "- drive_node: Drive (listar, buscar, leer, crear, subir, eliminar, compartir archivos).\n"
-        "- docs_node: Docs (leer, crear, editar, agregar o reemplazar contenido).\n"
-        "- FINISH: La tarea ya está completada, no se necesita ningún agente más.\n\n"
-        "Responde ÚNICAMENTE con el nombre exacto del agente o con 'FINISH'."
-    )
-)
-
-_GoogleNext = Literal["gmail_node", "calendar_node", "tasks_node", "drive_node", "docs_node", "FINISH"]
+_GoogleMember = Literal["gmail_node", "calendar_node", "tasks_node", "drive_node", "docs_node"]
 
 
-class _GoogleRoute(BaseModel):
-    next: _GoogleNext
+class _GooglePlan(BaseModel):
+    services: list[_GoogleMember] = Field(min_length=1)
 
 
+class _GoogleState(MessagesState):
+    remaining: list[_GoogleMember]
+
+
+_ROUTING_SYSTEM = SystemMessage(content=(
+    "Elige los servicios necesarios para la última petición del usuario, en orden de ejecución. "
+    "Incluye cada servicio una sola vez. Usa el historial para entender referencias, "
+    "sin volver a ejecutar acciones de turnos anteriores. "
+    "calendar_node gestiona citas, agenda y eventos; tasks_node gestiona tareas pendientes; "
+    "gmail_node gestiona correos; drive_node gestiona archivos; docs_node edita documentos."
+))
 _llm = get_llm()
 
 
-def google_supervisor(state: MessagesState) -> Command[Literal[*_GOOGLE_MEMBERS, "__end__"]]:
-    """Supervisor que enruta al nodo Google especializado correcto."""
-    messages = [_ROUTING_SYSTEM] + state["messages"]
-    response = _llm.with_structured_output(_GoogleRoute).invoke(messages)
-
-    if response.next == "FINISH":
+def _dispatch(services: list[_GoogleMember]) -> Command:
+    if not services:
         return Command(goto=END)
+    first, *remaining = services
+    return Command(goto=first, update={"remaining": remaining})
 
-    return Command(goto=response.next)
+
+def google_supervisor(state: _GoogleState) -> Command[Literal[*_GOOGLE_MEMBERS]]:
+    messages = [_ROUTING_SYSTEM, *state["messages"]]
+    plan = _llm.with_structured_output(_GooglePlan).invoke(messages)
+    return _dispatch(list(dict.fromkeys(plan.services)))
+
+
+def next_service(state: _GoogleState) -> Command[Literal[*_GOOGLE_MEMBERS, "__end__"]]:
+    return _dispatch(state["remaining"])
 
 
 # ── Build subgraph ─────────────────────────────────────────────────────────────
 
-_builder = StateGraph(MessagesState)
+_builder = StateGraph(_GoogleState, input_schema=MessagesState, output_schema=MessagesState)
 
 _builder.add_node("google_supervisor", google_supervisor)
+_builder.add_node("next_service", next_service)
 _builder.add_node("gmail_node", gmail_node)
 _builder.add_node("calendar_node", calendar_node)
 _builder.add_node("tasks_node", tasks_node)
@@ -67,8 +70,7 @@ _builder.add_node("docs_node", docs_node)
 
 _builder.add_edge(START, "google_supervisor")
 
-# Cada nodo hoja regresa al supervisor para que evalúe si la tarea está completa
 for _member in _GOOGLE_MEMBERS:
-    _builder.add_edge(_member, "google_supervisor")
+    _builder.add_edge(_member, "next_service")
 
 google_subgraph = _builder.compile()

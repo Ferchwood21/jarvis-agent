@@ -77,7 +77,7 @@ class _JarvisRoute(BaseModel):
     next: _JarvisNext
 
 
-_llm = get_llm(temperature=0)
+_llm = get_llm()
 
 
 def jarvis_supervisor(state: MessagesState) -> Command[Literal[
