@@ -1,6 +1,5 @@
 from langchain_community.tools import ArxivQueryRun, PubmedQueryRun
 from langchain_community.utilities import ArxivAPIWrapper, PubMedAPIWrapper
-from langchain_core.tools import tool
 import urllib.request
 import urllib.parse
 import xmltodict
@@ -9,7 +8,6 @@ import json
 
 # ── ArXiv ────────────────────────────────────────────────────────────────────────
 
-@tool
 def arxiv_search(query: str, max_results: int = 5) -> str:
     """Busca artículos científicos en ArXiv. Ideal para papers de IA, matemáticas,
     física, computación y ciencias naturales.
@@ -30,7 +28,6 @@ def arxiv_search(query: str, max_results: int = 5) -> str:
         return f"Error al buscar en ArXiv: {e}"
 
 
-@tool
 def arxiv_get_paper(arxiv_id: str) -> str:
     """Obtiene el detalle completo de un paper de ArXiv por su ID.
 
@@ -67,7 +64,6 @@ def arxiv_get_paper(arxiv_id: str) -> str:
 
 # ── PubMed ───────────────────────────────────────────────────────────────────────
 
-@tool
 def pubmed_search(query: str, max_results: int = 5) -> str:
     """Busca artículos médicos y científicos en PubMed. Ideal para investigación
     en medicina, biología, farmacología y ciencias de la salud.
@@ -90,7 +86,6 @@ def pubmed_search(query: str, max_results: int = 5) -> str:
 
 # ── Semantic Scholar ─────────────────────────────────────────────────────────────
 
-@tool
 def semantic_scholar_search(query: str, max_results: int = 5) -> str:
     """Busca artículos científicos en Semantic Scholar. Retorna papers con
     métricas de citación y referencias, útil para evaluar impacto académico.
@@ -139,7 +134,6 @@ def semantic_scholar_search(query: str, max_results: int = 5) -> str:
         return f"Error al buscar en Semantic Scholar: {e}"
 
 
-@tool
 def semantic_scholar_get_citations(paper_id: str, max_results: int = 10) -> str:
     """Obtiene las referencias citadas por un paper específico en Semantic Scholar.
 

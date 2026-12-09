@@ -17,7 +17,7 @@ def _list_event_page(start: datetime, end: datetime, limit: int) -> dict:
 
 
 def calendar_summary(*, today: bool) -> str:
-    """Resumen de lectura para la agenda de hoy o de los próximos siete días."""
+    """Responde directamente con el resumen de la agenda de hoy o de los próximos siete días."""
     zone = ZoneInfo("America/Mexico_City")
     now = datetime.now(zone)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) if today else now

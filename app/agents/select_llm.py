@@ -30,6 +30,7 @@ def get_llm(*, temperature: float | None = None):
             model=settings.OLLAMA_MODEL,
             temperature=temperature,
             base_url=settings.OLLAMA_BASE_URL,
+            num_ctx=16384,
         )
     
     else:

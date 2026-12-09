@@ -1,4 +1,3 @@
-from langchain_core.tools import tool
 from docx import Document
 from docx.shared import Pt, RGBColor, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -9,14 +8,14 @@ import re
 
 
 OUTPUT_DIR = "output/research"
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────────
 
-def _sanitize_filename(name: str) -> str:
-    """Limpia el nombre del archivo eliminando caracteres inválidos."""
-    return re.sub(r'[\\/*?:"<>|]', "", name).strip().replace(" ", "_")
+def _report_path(title: str, extension: str) -> str:
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    filename = re.sub(r'[\\/*?:"<>|]', "", title).strip().replace(" ", "_")
+    return os.path.join(OUTPUT_DIR, f"{filename}.{extension}")
 
 
 def _parse_markdown_sections(content: str) -> list[dict]:
@@ -47,7 +46,6 @@ def _parse_markdown_sections(content: str) -> list[dict]:
 
 # ── Markdown ─────────────────────────────────────────────────────────────────────
 
-@tool
 def write_markdown_report(title: str, content: str) -> str:
     """Genera un archivo Markdown (.md) con el reporte de investigación.
 
@@ -59,8 +57,7 @@ def write_markdown_report(title: str, content: str) -> str:
         Ruta del archivo generado o descripción del error.
     """
     try:
-        filename = _sanitize_filename(title)
-        filepath = os.path.join(OUTPUT_DIR, f"{filename}.md")
+        filepath = _report_path(title, "md")
 
         header = (
             f"# {title}\n\n"
@@ -77,7 +74,6 @@ def write_markdown_report(title: str, content: str) -> str:
 
 # ── DOCX ─────────────────────────────────────────────────────────────────────────
 
-@tool
 def write_docx_report(title: str, content: str, references: list[str] | None = None) -> str:
     """Genera un archivo Word (.docx) con el reporte de investigación, incluyendo
     formato profesional y sección de referencias.
@@ -133,8 +129,7 @@ def write_docx_report(title: str, content: str, references: list[str] | None = N
                 ref_para.add_run(ref).font.size = Pt(10)
 
         # ── Guardar ──
-        filename = _sanitize_filename(title)
-        filepath = os.path.join(OUTPUT_DIR, f"{filename}.docx")
+        filepath = _report_path(title, "docx")
         doc.save(filepath)
 
         return f"Reporte Word generado: {filepath}"
@@ -144,7 +139,6 @@ def write_docx_report(title: str, content: str, references: list[str] | None = N
 
 # ── PDF ──────────────────────────────────────────────────────────────────────────
 
-@tool
 def write_pdf_report(title: str, content: str, references: list[str] | None = None) -> str:
     """Genera un archivo PDF con el reporte de investigación con formato profesional.
 
@@ -158,13 +152,14 @@ def write_pdf_report(title: str, content: str, references: list[str] | None = No
     """
     try:
         pdf = FPDF()
+        pdf.core_fonts_encoding = "cp1252"
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
 
         # ── Título ──
         pdf.set_font("Helvetica", "B", 20)
         pdf.set_text_color(31, 73, 125)
-        pdf.multi_cell(0, 12, title, align="C")
+        pdf.multi_cell(0, 12, title, align="C", new_x="LMARGIN")
         pdf.ln(4)
 
         # ── Fecha ──
@@ -186,14 +181,14 @@ def write_pdf_report(title: str, content: str, references: list[str] | None = No
                 # Título de sección
                 pdf.set_font("Helvetica", "B", 13)
                 pdf.set_text_color(31, 73, 125)
-                pdf.multi_cell(0, 8, section["title"])
+                pdf.multi_cell(0, 8, section["title"], new_x="LMARGIN")
                 pdf.ln(2)
 
                 # Cuerpo
                 if section["body"]:
                     pdf.set_font("Helvetica", "", 11)
                     pdf.set_text_color(30, 30, 30)
-                    pdf.multi_cell(0, 6, section["body"])
+                    pdf.multi_cell(0, 6, section["body"], new_x="LMARGIN")
                     pdf.ln(4)
         else:
             pdf.set_font("Helvetica", "", 11)
@@ -211,12 +206,11 @@ def write_pdf_report(title: str, content: str, references: list[str] | None = No
             pdf.set_font("Helvetica", "", 10)
             pdf.set_text_color(30, 30, 30)
             for i, ref in enumerate(references, 1):
-                pdf.multi_cell(0, 6, f"[{i}] {ref}")
+                pdf.multi_cell(0, 6, f"[{i}] {ref}", new_x="LMARGIN")
                 pdf.ln(1)
 
         # ── Guardar ──
-        filename = _sanitize_filename(title)
-        filepath = os.path.join(OUTPUT_DIR, f"{filename}.pdf")
+        filepath = _report_path(title, "pdf")
         pdf.output(filepath)
 
         return f"Reporte PDF generado: {filepath}"
@@ -226,7 +220,6 @@ def write_pdf_report(title: str, content: str, references: list[str] | None = No
 
 # ── Formato de referencias ────────────────────────────────────────────────────────
 
-@tool
 def format_apa_reference(
     authors: str,
     year: str,
