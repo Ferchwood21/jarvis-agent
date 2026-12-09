@@ -46,7 +46,7 @@ def calendar_summary(*, today: bool) -> str:
             for detail in exc.error_details
         ):
             return (
-                "Habilita Google Calendar API en el proyecto de credentials.json y vuelve a intentarlo. "
+                "Habilita Google Calendar API en el proyecto de tu cliente OAuth y vuelve a intentarlo. "
                 "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
             )
         return f"No pude consultar Google Calendar (HTTP {exc.resp.status}): {exc.reason}"

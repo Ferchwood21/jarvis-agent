@@ -1,5 +1,7 @@
-from pydantic_settings import BaseSettings
 from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     # Selección de modelo
@@ -22,7 +24,8 @@ class Settings(BaseSettings):
     MAX_TOKENS: int = 4096
 
     # Google OAuth
-    GOOGLE_CREDENTIALS_PATH: str = "credentials.json"
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
     GOOGLE_TOKEN_PATH: str = "token.json"
 
     # Gmail API
